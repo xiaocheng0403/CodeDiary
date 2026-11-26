@@ -9,13 +9,14 @@ import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.util.IconLoader;
+import com.intellij.openapi.vcs.CheckinProjectPanel;
 import com.intellij.openapi.vcs.CommitMessageI;
 import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.ProjectLevelVcsManager;
 import com.intellij.openapi.vcs.VcsDataKeys;
 import com.intellij.openapi.vcs.changes.Change;
-import com.intellij.vcs.commit.AbstractCommitWorkflowHandler;
-import com.intellij.vcs.commit.CommitWorkflowHandler;
+import com.intellij.openapi.vcs.ui.Refreshable;
+import com.intellij.vcs.commit.CommitMessageUi;
 import com.intellij.vcs.commit.CommitWorkflowUi;
 import com.intellij.ui.AnimatedIcon;
 import org.jetbrains.annotations.NotNull;
@@ -26,7 +27,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -34,7 +34,6 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GenerateGitCommitLogAction extends AnAction {
 
-    private static final String CLIENT_VERSION = "26.08.12";
     private static final int RECENT_COMMIT_LIMIT = 10;
     private static final String ACTION_TEXT = "生成 Git 提交日志";
     private static final String GENERATING_TEXT = "正在生成 Git 提交日志…";
@@ -42,7 +41,6 @@ public final class GenerateGitCommitLogAction extends AnAction {
         "/icons/codeDiary.svg",
         GenerateGitCommitLogAction.class
     );
-    private static final Icon GENERATING_ICON = AnimatedIcon.Default.INSTANCE;
 
     private final Set<Project> generatingProjects = ConcurrentHashMap.newKeySet();
 
@@ -75,18 +73,28 @@ public final class GenerateGitCommitLogAction extends AnAction {
             Messages.showWarningDialog(project, "未找到可回填的提交消息输入框。", "CodeDiary");
             return;
         }
+
+        // 直连 AI 前校验配置完整性：URL/Key/Model 任一为空则引导用户去设置页
+        CodeDiarySettings settings = CodeDiarySettings.getInstance();
+        if (!settings.isAiConfigured()) {
+            int result = Messages.showYesNoDialog(
+                project,
+                "尚未配置 AI 服务，是否前往设置？",
+                "CodeDiary",
+                Messages.getQuestionIcon()
+            );
+            if (result == Messages.YES) {
+                com.intellij.openapi.options.ShowSettingsUtil.getInstance()
+                    .showSettingsDialog(project, CodeDiaryConfigurable.class);
+            }
+            return;
+        }
+
         if (!generatingProjects.add(project)) return;
 
         Presentation presentation = e.getPresentation();
         updatePresentation(presentation, true, false);
 
-        CodeDiarySettings settings = CodeDiarySettings.getInstance();
-        String machineCode = settings.getMachineCode();
-        if (machineCode == null || machineCode.trim().isEmpty()) {
-            machineCode = UUID.randomUUID().toString();
-            settings.setMachineCode(machineCode);
-        }
-        String finalMachineCode = machineCode;
         String commitLogFormat = settings.getGitCommitLogFormat();
 
         ProgressManager.getInstance().run(new Task.Backgroundable(project, "正在生成 Git 提交日志", true) {
@@ -115,8 +123,7 @@ public final class GenerateGitCommitLogAction extends AnAction {
                 indicator.setText("正在生成提交日志");
                 indicator.setFraction(0.65);
                 GenerateApiClient.GitCommitLogRequest request = new GenerateApiClient.GitCommitLogRequest();
-                request.machineCode = finalMachineCode;
-                request.clientVersion = CLIENT_VERSION;
+                // 直连 AI 后不再上报 machineCode/clientVersion
                 request.projectName = project.getName();
                 request.recentCommits = recentCommits;
                 request.changes = Collections.singletonList(changeSummary);
@@ -167,28 +174,60 @@ public final class GenerateGitCommitLogAction extends AnAction {
     }
 
     private static void updatePresentation(Presentation presentation, boolean generating, boolean enabled) {
-        presentation.setIcon(generating ? GENERATING_ICON : ACTION_ICON);
+        // 2025.3 中 update() 会被频繁调用，每次都 setIcon 会导致 AnimatedIcon 被反复重置，
+        // 动画无法启动。只在状态变化时才 setIcon：
+        // - 进入 loading 时创建独立的 AnimatedIcon 实例（共享单例的 Animator 会绑定错位）
+        // - 离开 loading 时恢复为 ACTION_ICON
+        if (generating) {
+            if (!(presentation.getIcon() instanceof AnimatedIcon)) {
+                presentation.setIcon(new AnimatedIcon.Default());
+            }
+        } else {
+            if (presentation.getIcon() != ACTION_ICON) {
+                presentation.setIcon(ACTION_ICON);
+            }
+        }
         presentation.setText(generating ? GENERATING_TEXT : ACTION_TEXT);
         presentation.setDescription(generating ? GENERATING_TEXT : "根据已选择的代码变更生成 Git 提交日志");
-        presentation.setEnabled(!generating && enabled);
+        // loading 时必须保持 enabled=true：IntelliJ 对禁用的 action 不重绘 icon 动画，
+        // 只画一次静态灰图，导致 AnimatedIcon 无法播放。
+        // 重复点击由 actionPerformed 中的 generatingProjects.add() 防止。
+        presentation.setEnabled(generating || enabled);
     }
 
     private static CommitTarget resolveCommitTarget(AnActionEvent e) {
         CommitMessageI messageControl = e.getData(VcsDataKeys.COMMIT_MESSAGE_CONTROL);
-        CommitWorkflowHandler workflowHandler = e.getData(VcsDataKeys.COMMIT_WORKFLOW_HANDLER);
+        CommitWorkflowUi workflowUi = e.getData(VcsDataKeys.COMMIT_WORKFLOW_UI);
         List<Change> changes = new ArrayList<>();
         List<FilePath> unversionedFiles = new ArrayList<>();
 
-        if (workflowHandler instanceof AbstractCommitWorkflowHandler) {
-            AbstractCommitWorkflowHandler<?, ?> handler = (AbstractCommitWorkflowHandler<?, ?>) workflowHandler;
-            CommitWorkflowUi ui = handler.getUi();
-            changes.addAll(ui.getIncludedChanges());
-            unversionedFiles.addAll(ui.getIncludedUnversionedFiles());
+        Refreshable refreshable = e.getData(Refreshable.PANEL_KEY);
+
+        // 2025.3 模块化类加载器隔离导致 instanceof AbstractCommitWorkflowHandler 可能返回 false，
+        // 因此优先使用 COMMIT_WORKFLOW_UI 接口，避免依赖具体实现类。
+        if (workflowUi != null) {
+            changes.addAll(workflowUi.getIncludedChanges());
+            unversionedFiles.addAll(workflowUi.getIncludedUnversionedFiles());
+
+            // 通过 CommitWorkflowUi 获取消息输入框（用于后续回填）
+            if (messageControl == null) {
+                CommitMessageUi commitMessageUi = workflowUi.getCommitMessageUi();
+                if (commitMessageUi instanceof CommitMessageI) {
+                    messageControl = (CommitMessageI) commitMessageUi;
+                }
+            }
+        } else if (refreshable instanceof CheckinProjectPanel) {
+            // 回退：通过 PANEL_KEY 获取 CheckinProjectPanel
+            CheckinProjectPanel panel = (CheckinProjectPanel) refreshable;
+            changes.addAll(panel.getSelectedChanges());
+            if (messageControl == null) {
+                messageControl = panel;
+            }
         } else {
             Change[] contextChanges = e.getData(VcsDataKeys.CHANGES);
             if (contextChanges != null) changes.addAll(Arrays.asList(contextChanges));
         }
-        return new CommitTarget(messageControl, workflowHandler, changes, unversionedFiles);
+        return new CommitTarget(messageControl, workflowUi, changes, unversionedFiles);
     }
 
     static String normalizeGeneratedMessage(String message) {
@@ -206,18 +245,18 @@ public final class GenerateGitCommitLogAction extends AnAction {
 
     private static final class CommitTarget {
         private final CommitMessageI messageControl;
-        private final CommitWorkflowHandler workflowHandler;
+        private final CommitWorkflowUi workflowUi;
         private final List<Change> changes;
         private final List<FilePath> unversionedFiles;
 
         private CommitTarget(
             CommitMessageI messageControl,
-            CommitWorkflowHandler workflowHandler,
+            CommitWorkflowUi workflowUi,
             List<Change> changes,
             List<FilePath> unversionedFiles
         ) {
             this.messageControl = messageControl;
-            this.workflowHandler = workflowHandler;
+            this.workflowUi = workflowUi;
             this.changes = changes;
             this.unversionedFiles = unversionedFiles;
         }
@@ -227,14 +266,18 @@ public final class GenerateGitCommitLogAction extends AnAction {
         }
 
         private boolean canWriteMessage() {
-            return messageControl != null || workflowHandler instanceof AbstractCommitWorkflowHandler;
+            return messageControl != null || workflowUi != null;
         }
 
         private void setCommitMessage(String message) {
             if (messageControl != null) {
                 messageControl.setCommitMessage(message);
-            } else if (workflowHandler instanceof AbstractCommitWorkflowHandler) {
-                ((AbstractCommitWorkflowHandler<?, ?>) workflowHandler).setCommitMessage(message);
+            } else if (workflowUi != null) {
+                // 2025.3 中通过 CommitWorkflowUi 回填消息，避免依赖 AbstractCommitWorkflowHandler
+                CommitMessageUi commitMessageUi = workflowUi.getCommitMessageUi();
+                if (commitMessageUi != null) {
+                    commitMessageUi.setText(message);
+                }
             }
         }
     }

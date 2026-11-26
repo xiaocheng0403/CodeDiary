@@ -46,11 +46,24 @@ public class CodeDiaryState {
     /** 任何想要补充告诉 AI 的内容 */
     public String otherContent = DEFAULT_OTHER_CONTENT;
 
-    /** 机器码，首次生成后持久化 */
+    /**
+     * 机器码，首次生成后持久化。
+     * 已废弃：插件改为直连 AI 后不再上报，但字段保留以兼容老用户的 codeDiary.xml。
+     */
+    @Deprecated
     public String machineCode = "";
 
     /** Git 提交日志格式模板，供生成提交消息时由 AI 模仿 */
     public String gitCommitLogFormat = DEFAULT_GIT_COMMIT_LOG_FORMAT;
+
+    /** AI 协议（ANTHROPIC / OPENAI），默认 Anthropic Messages */
+    public String aiProtocol = "ANTHROPIC";
+
+    /** AI 服务 base URL，例如 https://api.kimi.com/coding；具体路径由 GenerateApiClient 按协议自动追加 */
+    public String aiUrl = "";
+
+    /** AI 模型名，例如 kimi-k2-0905-preview、deepseek-chat */
+    public String aiModel = "";
 
     public String getReportFormat() {
         return reportFormat;
@@ -88,6 +101,31 @@ public class CodeDiaryState {
         this.gitCommitLogFormat = hasText(gitCommitLogFormat)
             ? gitCommitLogFormat
             : DEFAULT_GIT_COMMIT_LOG_FORMAT;
+    }
+
+    public String getAiProtocol() {
+        return aiProtocol;
+    }
+
+    /** 协议字段：非法值统一回退到 ANTHROPIC，避免损坏的 xml 导致后续解析异常 */
+    public void setAiProtocol(String aiProtocol) {
+        this.aiProtocol = hasText(aiProtocol) ? aiProtocol.trim() : "ANTHROPIC";
+    }
+
+    public String getAiUrl() {
+        return aiUrl;
+    }
+
+    public void setAiUrl(String aiUrl) {
+        this.aiUrl = aiUrl != null ? aiUrl.trim() : "";
+    }
+
+    public String getAiModel() {
+        return aiModel;
+    }
+
+    public void setAiModel(String aiModel) {
+        this.aiModel = aiModel != null ? aiModel.trim() : "";
     }
 
     private static boolean hasText(String value) {

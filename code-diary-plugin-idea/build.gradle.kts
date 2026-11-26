@@ -1,25 +1,34 @@
 plugins {
     id("java")
-    id("org.jetbrains.intellij") version "1.8.0"
+    // IntelliJ Platform Gradle Plugin 2.x：支持 2025.3 的新版模块化 jar 结构
+    id("org.jetbrains.intellij.platform") version "2.2.1"
 }
 
 group = "fun.xuewei"
-version = "26.08.12"
+version = "26.11.26.8"
 
 repositories {
+    // 优先走阿里云镜像，国内访问快且稳定，避免每次下载依赖都卡顿
+    maven { url = uri("https://maven.aliyun.com/repository/public") }
+    // 保留 mavenCentral 作为兜底（阿里云没有的小众依赖会回退到这里）
     mavenCentral()
-}
-
-// Configure Gradle IntelliJ Plugin
-// Read more: https://plugins.jetbrains.com/docs/intellij/tools-gradle-intellij-plugin.html
-intellij {
-    version.set("2021.3.3")
-    type.set("IC") // Target IDE Platform
-
-    plugins.set(listOf(/* 不依赖 git4idea，沙箱可正常启动 */))
+    // 2.x 必须显式声明 IntelliJ Platform 相关仓库
+    intellijPlatform {
+        defaultRepositories()
+    }
 }
 
 dependencies {
+    intellijPlatform {
+        // 使用本机 IDEA 2025.3.6 作为编译目标和沙箱 IDE，避免下载 644MB 的 ideaIC-2021.3.3.zip
+        local("D:/Softwares/IDEA/IntelliJ IDEA 2025.3.6")
+        // 沙箱不需要 git4idea 等额外插件
+    }
+
+    // 2.x 插件默认不会把 lib/modules/*.jar 加入 classpath，
+    // 但 AbstractCommitWorkflowHandler / IdeaTextPatchBuilder / UnifiedDiffWriter 等 VCS 类都在这个 jar 里，必须显式引入
+    implementation(files("D:/Softwares/IDEA/IntelliJ IDEA 2025.3.6/lib/modules/intellij.platform.vcs.impl.jar"))
+
     // 排除 JGit 自带的 slf4j，避免与 IDEA 平台的 SLF4J 类加载冲突
     implementation("org.eclipse.jgit:org.eclipse.jgit:6.7.0.202309050840-r") {
         exclude(group = "org.slf4j")
@@ -29,29 +38,36 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+intellijPlatform {
+    pluginConfiguration {
+        // 2.x 把 sinceBuild/untilBuild 嵌套在 ideaVersion 块中
+        ideaVersion {
+            // 编译目标改为 JDK 17 字节码，最早可运行版本为 JBR 17 起步的 IDE（2022.2+）
+            // 本机编译目标是 253（2025.3），sinceBuild 与之对齐，避免误装到旧版本导致 NoClassDefFoundError
+            sinceBuild.set("253")
+            untilBuild.set("253.*")
+        }
+    }
+}
+
 tasks {
-    // Set the JVM compatibility versions
+    // 本机 IDEA 2025.3.6 用 JBR 21，app.jar 内 class 文件为 Java 21（major 65）
+    // 必须用 JDK 21 编译，且 target 设为 21，否则 javac 17 无法读取 Java 21 的 class
     withType<JavaCompile> {
-        sourceCompatibility = "11"
-        targetCompatibility = "11"
+        sourceCompatibility = "21"
+        targetCompatibility = "21"
+        // 显式指定源文件编码为 UTF-8，避免 Windows 下 javac 默认用 GBK 读取中文注释报"不可映射字符"
+        options.encoding = "UTF-8"
     }
 
     test {
         useJUnitPlatform()
     }
 
+    // buildSearchableOptions 会启动一个沙箱 IDE 生成 Settings 搜索索引，
+    // 与本机 JBR 21 的 -javaagent 机制不兼容，且对插件功能非必需，直接禁用
     buildSearchableOptions {
         enabled = false
-    }
-
-    runIde {
-        // 沙箱 IDE 视为本地环境，生成请求转发到本机启动的服务端。
-        systemProperty("codediary.environment", "local")
-    }
-
-    patchPluginXml {
-        sinceBuild.set("213")
-        untilBuild.set("253.*")
     }
 
     signPlugin {

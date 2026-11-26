@@ -765,12 +765,20 @@ public class CodeDiaryPanel extends SimpleToolWindowPanel {
         }
 
         CodeDiarySettings settings = CodeDiarySettings.getInstance();
-        String machineCode = settings.getMachineCode();
-        if (machineCode == null || machineCode.isEmpty()) {
-            machineCode = java.util.UUID.randomUUID().toString();
-            settings.setMachineCode(machineCode);
+        // 直连 AI 前校验配置完整性：URL/Key/Model 任一为空则引导用户去设置页
+        if (!settings.isAiConfigured()) {
+            int result = JOptionPane.showConfirmDialog(
+                this,
+                "尚未配置 AI 服务，是否前往设置？",
+                "提示",
+                JOptionPane.YES_NO_OPTION
+            );
+            if (result == JOptionPane.YES_OPTION) {
+                com.intellij.openapi.options.ShowSettingsUtil.getInstance()
+                    .showSettingsDialog(project, CodeDiaryConfigurable.class);
+            }
+            return;
         }
-        String finalMachineCode = machineCode;
         String reportFormat = settings.getReportFormat() != null ? settings.getReportFormat() : "";
         String otherContent = settings.getOtherContent() != null ? settings.getOtherContent() : "";
 
@@ -779,7 +787,6 @@ public class CodeDiaryPanel extends SimpleToolWindowPanel {
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             String result = generateReportsByRepository(
                 commitsByRepository,
-                finalMachineCode,
                 reportFormat,
                 otherContent
             );
@@ -810,7 +817,6 @@ public class CodeDiaryPanel extends SimpleToolWindowPanel {
 
     private String generateReportsByRepository(
         Map<GitRepositoryInfo, List<CommitInfo>> commitsByRepository,
-        String machineCode,
         String reportFormat,
         String otherContent
     ) {
@@ -818,8 +824,7 @@ public class CodeDiaryPanel extends SimpleToolWindowPanel {
         for (Map.Entry<GitRepositoryInfo, List<CommitInfo>> entry : commitsByRepository.entrySet()) {
             GitRepositoryInfo repository = entry.getKey();
             GenerateApiClient.GenerateRequest request = new GenerateApiClient.GenerateRequest();
-            request.machineCode = machineCode;
-            request.clientVersion = "26.01.30";
+            // 直连 AI 后不再上报 machineCode/clientVersion
             request.projectName = repository.getName();
             request.commits = loadCommitDetails(entry.getValue());
             request.reportFormat = reportFormat;

@@ -1,14 +1,16 @@
 <!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
 <idea-plugin>
     <!-- Unique identifier of the plugin. It should be FQN. It cannot be changed between the plugin versions. -->
-    <id>fun.xuewei.codediary</id>
+    <!-- 使用 .local 后缀避免与 JetBrains Marketplace 上同 ID 插件（fun.xuewei.codediary）冲突，
+         防止本地编译版本被 Marketplace 更新覆盖 -->
+    <id>fun.xuewei.codediary.local</id>
 
     <!-- Public plugin name should be written in Title Case.
          Guidelines: https://plugins.jetbrains.com/docs/marketplace/plugin-overview-page.html#plugin-name -->
     <name>CodeDiary</name>
 
     <!-- A displayed Vendor name or Organization ID displayed on the Plugins Page. -->
-    <vendor email="isxuwei@qq.com" url="http://xuewei.fun">薛伟同学</vendor>
+    <vendor email="isxuwei@qq.com" url="http://xuewei.fun">薛伟同学-Other</vendor>
 
     <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
          Simple HTML elements (text formatting, paragraphs, and lists) can be added inside of <![CDATA[ ]]> tag.
@@ -27,12 +29,14 @@
         <li>在 Commit 面板根据已勾选的代码变更生成并回填 Git 提交日志</li>
       </ul>
       <p>在右侧工具窗口打开 CodeDiary，选择日期并查询提交，勾选后点击「生成」即可。</p>
-      <p>插件官网：https://code-diary.xuewei.fun，作者公众号：薛伟同学</p>
     ]]></description>
 
     <!-- Product and plugin compatibility requirements.
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
     <depends>com.intellij.modules.platform</depends>
+    <!-- 2025.3 模块化结构下，VCS 功能（Vcs.MessageActionGroup、CommitWorkflowHandler 等）
+         位于 com.intellij.modules.vcs 模块中，必须显式声明依赖，否则 action 注册不上 -->
+    <depends>com.intellij.modules.vcs</depends>
 
     <actions>
         <action id="CodeDiary.GenerateGitCommitLog"
@@ -48,6 +52,11 @@
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
     <extensions defaultExtensionNs="com.intellij">
         <applicationService serviceImplementation="fun.xuewei.codediary.CodeDiarySettings"/>
+        <!-- 设置界面：File → Settings → Tools → CodeDiary -->
+        <applicationConfigurable
+                instance="fun.xuewei.codediary.CodeDiaryConfigurable"
+                id="fun.xuewei.codediary.CodeDiaryConfigurable"
+                displayName="CodeDiary"/>
         <toolWindow id="CodeDiary"
                     anchor="right"
                     icon="/icons/codeDiary.svg"

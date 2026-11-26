@@ -60,3 +60,6 @@ application-*.local.yaml
 *.swo
 *~
 /code-diary-server/src/main/resources/application-dev.yml
+
+# 任务过程产生的设计文档与实施计划（superpowers），不纳入版本管理
+/docs/
