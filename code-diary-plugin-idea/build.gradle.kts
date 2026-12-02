@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "fun.xuewei"
-version = "26.11.26.8"
+version = "26.12.02.1"
 
 repositories {
     // 优先走阿里云镜像，国内访问快且稳定，避免每次下载依赖都卡顿

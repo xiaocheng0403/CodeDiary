@@ -497,4 +497,4 @@ rmdir /s /q "C:\Users\GrayHunter\AppData\Local\Temp\vcs-keys" "C:\Users\GrayHunt
 ---
 
 **文档版本**：2026-11-26
-**对应插件版本**：26.11.26.8
+**对应插件版本**：26.12.02.1
