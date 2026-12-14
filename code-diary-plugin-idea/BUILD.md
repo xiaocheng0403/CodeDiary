@@ -3,6 +3,8 @@
 本文档记录在 Windows 11 环境下，从源码编译、打包到安装 CodeDiary 插件的完整流程。
 
 > 适用场景：插件改为「用户配置 AI 直连」后，使用本机 IDEA 作为编译目标，**不下载** JetBrains 官方 SDK（避免 644MB 大文件下载中断）。
+>
+> **统一执行要求：每次编译、打包或更新插件版本号之前，都必须先阅读并引用本文档，按照本文档记录的环境、命令和版本号规则执行。**
 
 ---
 
@@ -26,7 +28,7 @@ IDEA 2025.3.6: D:\Softwares\IDEA\IntelliJ IDEA 2025.3.6
 ```
 
 > ⚠️ 如果你的路径不同，需要同步修改：
-> - `build.gradle.kts` 中 `local("...")` 和 `implementation(files("..."))` 两处路径
+> - `build.gradle.kts` 中 `local("...")` 和 `compileOnly(files("..."))` 两处路径
 > - 下文 CMD 命令中的 `JAVA_HOME`
 
 ---
@@ -99,12 +101,12 @@ chcp 65001 && cd /d D:\Softwares\CodeDiary\code-diary-plugin-idea && set JAVA_HO
 **产物位置**：
 
 ```
-D:\Softwares\CodeDiary\code-diary-plugin-idea\build\distributions\CodeDiary-26.12.14.zip
+D:\Softwares\CodeDiary\code-diary-plugin-idea\build\distributions\CodeDiary-26.12.14-final.zip
 ```
 
-版本号 `26.12.14` 来自 `build.gradle.kts` 第 8 行的 `version` 字段。
+版本号 `26.12.14-final` 来自 `build.gradle.kts` 第 8 行的 `version` 字段。
 
-**产物大小**：约 100~200 KB（仅插件自身代码 + 资源，不包含 IDEA）。
+**产物内容**：包含插件自身代码、资源及 JGit 等第三方依赖，不包含 IDEA 平台 jar。
 
 ---
 
@@ -115,7 +117,7 @@ D:\Softwares\CodeDiary\code-diary-plugin-idea\build\distributions\CodeDiary-26.1
 1. 打开本机 IDEA 2025.3.6
 2. `File → Settings → Plugins`
 3. 点右上角 **⚙️ 齿轮图标** → `Install Plugin from Disk...`
-4. 选择 `CodeDiary-26.12.14.zip`
+4. 选择 `CodeDiary-26.12.14-final.zip`
 5. 点 **Restart IDE** 重启
 
 ### 4.2 配置 AI 服务（**首次必配**）
@@ -212,7 +214,7 @@ set JAVA_HOME=D:\Softwares\JDK\jdk-21.0.9&& java -version
 **解决**：确认 `build.gradle.kts` 的 `dependencies` 块包含：
 
 ```kotlin
-implementation(files("D:/Softwares/IDEA/IntelliJ IDEA 2025.3.6/lib/modules/intellij.platform.vcs.impl.jar"))
+compileOnly(files("D:/Softwares/IDEA/IntelliJ IDEA 2025.3.6/lib/modules/intellij.platform.vcs.impl.jar"))
 ```
 
 ### 6.3 插件初始化失败 `Could not get resource 'https://www.jetbrains.com/updates/updates.xml'`
@@ -379,13 +381,23 @@ chcp 65001 && cd /d D:\Softwares\CodeDiary\code-diary-plugin-idea && set JAVA_HO
 
 然后在 IDEA 中卸载旧版本插件 → 重启 → 安装新 zip → 重启。
 
-### 8.2 升级版本号
+### 8.2 更新版本号
+
+每次更新版本号、编译或打包前，都必须先阅读并引用本文档。需要生成新的安装包时，应更新版本号，避免不同批次的产物无法区分。
 
 修改 `build.gradle.kts` 第 8 行：
 
 ```kotlin
-version = "26.12.14"  // 修改为本次要发布的新版本号
+version = "26.12.14-final"  // 修改为本次要发布的新版本号
 ```
+
+版本号日常采用 `YY.MM.DD[.N]` 格式；需要标记当天最终版本时，采用 `YY.MM.DD-final` 格式。规则如下：
+
+1. `YY.MM.DD` 表示构建日期，例如 `26.12.14` 表示 2026 年 12 月 14 日。
+2. 当天首个发布版本使用 `YY.MM.DD`；同一天再次发布时，依次追加修订号 `.1`、`.2`、`.3`。
+3. 当天开发收尾并生成最终安装包时，使用 `YY.MM.DD-final`，例如本次最终版本为 `26.12.14-final`。
+4. 跨日期发布时使用新日期，并从当天首个版本重新开始，不延续前一日的修订号或最终版本标识。
+5. 更新版本号后，必须同步更新本文档中的产物文件名、版本说明和相关示例，再按照本文档命令执行编译与打包。
 
 打包产物文件名会自动跟随。
 
@@ -496,5 +508,5 @@ rmdir /s /q "C:\Users\GrayHunter\AppData\Local\Temp\vcs-keys" "C:\Users\GrayHunt
 
 ---
 
-**文档版本**：2026-11-26
-**对应插件版本**：26.12.14
+**文档版本**：2026-12-14
+**对应插件版本**：26.12.14-final

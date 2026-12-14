@@ -3,6 +3,7 @@ package fun.xuewei.codediary;
 import com.intellij.openapi.diff.impl.patch.FilePatch;
 import com.intellij.openapi.diff.impl.patch.IdeaTextPatchBuilder;
 import com.intellij.openapi.diff.impl.patch.UnifiedDiffWriter;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vcs.FilePath;
 import com.intellij.openapi.vcs.VcsException;
@@ -22,6 +23,9 @@ import java.util.List;
  * 把 Commit 面板中勾选的变更转换成适合发送给 AI 的文件清单和 unified diff。
  */
 public final class GitChangeSummaryBuilder {
+
+    /** 记录 diff 构建边界和真实异常，避免异常只进入 AI Prompt 而无法排查。 */
+    private static final Logger LOG = Logger.getInstance(GitChangeSummaryBuilder.class);
 
     static final int MAX_CHANGE_COUNT = 50;
     static final int MAX_PATCH_CHARS = 40_000;
@@ -76,8 +80,14 @@ public final class GitChangeSummaryBuilder {
                 result.append("\n...（代码差异过长，已截断）");
             }
         } catch (VcsException | IOException | RuntimeException e) {
-            result.append("无法读取完整代码差异：")
-                .append(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            // 保留具体错误和完整堆栈，后续可据此区分 revision 转换、patch 构建与 diff 写出故障。
+            String errorDetail = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            LOG.warn("CodeDiary 读取代码差异失败：fileCount=" + changes.size()
+                + ", basePath=" + basePath
+                + ", error=" + e.getClass().getName()
+                + ", message=" + errorDetail, e);
+            // 在 AI 请求之前直接失败，由现有 Action.onThrowable 展示错误，避免生成无代码依据的提交日志。
+            throw new IllegalStateException("代码差异读取失败：" + errorDetail, e);
         }
         return result.toString();
     }

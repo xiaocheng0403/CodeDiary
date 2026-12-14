@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "fun.xuewei"
-version = "26.12.14"
+version = "26.12.14-final"
 
 repositories {
     // 优先走阿里云镜像，国内访问快且稳定，避免每次下载依赖都卡顿
@@ -25,9 +25,9 @@ dependencies {
         // 沙箱不需要 git4idea 等额外插件
     }
 
-    // 2.x 插件默认不会把 lib/modules/*.jar 加入 classpath，
-    // 但 AbstractCommitWorkflowHandler / IdeaTextPatchBuilder / UnifiedDiffWriter 等 VCS 类都在这个 jar 里，必须显式引入
-    implementation(files("D:/Softwares/IDEA/IntelliJ IDEA 2025.3.6/lib/modules/intellij.platform.vcs.impl.jar"))
+    // 仅编译期引入 VCS 实现类；运行时由 IDEA 平台提供。
+    // 禁止将该平台 jar 打入插件包，否则同类由不同 PluginClassLoader 加载会引发 ClassCastException。
+    compileOnly(files("D:/Softwares/IDEA/IntelliJ IDEA 2025.3.6/lib/modules/intellij.platform.vcs.impl.jar"))
 
     // 排除 JGit 自带的 slf4j，避免与 IDEA 平台的 SLF4J 类加载冲突
     implementation("org.eclipse.jgit:org.eclipse.jgit:6.7.0.202309050840-r") {
