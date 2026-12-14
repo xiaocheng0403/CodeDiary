@@ -99,10 +99,10 @@ chcp 65001 && cd /d D:\Softwares\CodeDiary\code-diary-plugin-idea && set JAVA_HO
 **产物位置**：
 
 ```
-D:\Softwares\CodeDiary\code-diary-plugin-idea\build\distributions\CodeDiary-26.08.12.zip
+D:\Softwares\CodeDiary\code-diary-plugin-idea\build\distributions\CodeDiary-26.12.14.zip
 ```
 
-版本号 `26.08.12` 来自 `build.gradle.kts` 第 8 行的 `version` 字段。
+版本号 `26.12.14` 来自 `build.gradle.kts` 第 8 行的 `version` 字段。
 
 **产物大小**：约 100~200 KB（仅插件自身代码 + 资源，不包含 IDEA）。
 
@@ -115,7 +115,7 @@ D:\Softwares\CodeDiary\code-diary-plugin-idea\build\distributions\CodeDiary-26.0
 1. 打开本机 IDEA 2025.3.6
 2. `File → Settings → Plugins`
 3. 点右上角 **⚙️ 齿轮图标** → `Install Plugin from Disk...`
-4. 选择 `CodeDiary-26.08.12.zip`
+4. 选择 `CodeDiary-26.12.14.zip`
 5. 点 **Restart IDE** 重启
 
 ### 4.2 配置 AI 服务（**首次必配**）
@@ -384,7 +384,7 @@ chcp 65001 && cd /d D:\Softwares\CodeDiary\code-diary-plugin-idea && set JAVA_HO
 修改 `build.gradle.kts` 第 8 行：
 
 ```kotlin
-version = "26.08.12"  // 改为新版本号，例如 "26.11.26"
+version = "26.12.14"  // 修改为本次要发布的新版本号
 ```
 
 打包产物文件名会自动跟随。
@@ -497,4 +497,4 @@ rmdir /s /q "C:\Users\GrayHunter\AppData\Local\Temp\vcs-keys" "C:\Users\GrayHunt
 ---
 
 **文档版本**：2026-11-26
-**对应插件版本**：26.12.02.1
+**对应插件版本**：26.12.14

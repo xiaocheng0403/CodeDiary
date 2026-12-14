@@ -24,6 +24,7 @@ target/
 
 # Gradle 构建产物与本地缓存
 .gradle/
+.intellijPlatform/
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
